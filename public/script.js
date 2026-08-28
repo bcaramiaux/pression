@@ -1,15 +1,22 @@
 async function fetchMedias() {
   try {
-    const response = await fetch('/.netlify/functions/get-medias');
+    const response = await fetch('/.netlify/functions/get-newsapi');
     if (!response.ok) {
       throw new Error(`Erreur HTTP : ${response.status}`);
     }
     const medias = await response.json();
+
+    if (medias.message) {
+      // Affiche un message si aucun article n'est trouvé
+      document.getElementById('medias-list').innerHTML = `<p>${medias.message}</p>`;
+      return;
+    }
+
     displayMedias(medias);
   } catch (error) {
     console.error("Erreur lors de la récupération des médias :", error);
     document.getElementById('medias-list').innerHTML =
-      `<p style="color: red;">Erreur : Impossible de charger les articles. Veuillez réessayer plus tard.</p>`;
+      `<p style="color: red;">Erreur : ${error.message}. Veuillez vérifier la clé API NewsAPI.</p>`;
   }
 }
 
@@ -20,7 +27,7 @@ function displayMedias(medias) {
     return;
   }
 
-  // Formate la date en français (ex: 28/08/2026)
+  // Formate la date en français (ex: 28/08/2026 à 14:30)
   const dateFormatter = new Intl.DateTimeFormat('fr-FR', {
     day: '2-digit',
     month: '2-digit',

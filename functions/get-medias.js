@@ -7,7 +7,7 @@ exports.handler = async (event) => {
 
     // Récupère les articles de Le Monde et Libération
     const response = await axios.get(
-      `https://newsapi.org/v2/everything?q=(lemonde.fr OR liberation.fr)&from=${today}&to=${today}&apiKey=${API_KEY}&language=fr&sortBy=publishedAt`
+      `https://newsapi.org/v2/everything?q=(lemonde OR liberation)&from=${today}&to=${today}&apiKey=${API_KEY}&language=fr&sortBy=publishedAt`
     );
 
     const medias = response.data.articles.map((article) => ({
