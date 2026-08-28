@@ -4,8 +4,19 @@ async function fetchMedias() {
     if (!response.ok) {
       throw new Error(`Erreur HTTP : ${response.status}`);
     }
-    const medias = await response.json();
-    displayMedias(medias);
+    const data = await response.json(); // On renomme en "data" pour éviter la confusion
+
+    // Vérifie si la réponse est un tableau (articles) ou un objet avec un message
+    if (Array.isArray(data)) {
+      displayMedias(data); // Si c'est un tableau, on l'affiche
+    } else if (data.message) {
+      // Si c'est un objet avec un message (ex: { message: "Aucun article..." })
+      document.getElementById('medias-list').innerHTML = `<p>${data.message}</p>`;
+    } else {
+      // Cas inattendu
+      document.getElementById('medias-list').innerHTML =
+        `<p style="color: red;">Erreur : Format de réponse inattendu.</p>`;
+    }
   } catch (error) {
     console.error("Erreur :", error);
     document.getElementById('medias-list').innerHTML =
@@ -20,7 +31,7 @@ function displayMedias(medias) {
     return;
   }
 
-  // Formate la date en français (ex: 28/08/2026 à 14:30)
+  // Formate la date en français
   const dateFormatter = new Intl.DateTimeFormat('fr-FR', {
     day: '2-digit',
     month: '2-digit',
