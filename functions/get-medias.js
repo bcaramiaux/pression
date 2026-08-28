@@ -1,26 +1,25 @@
-const Parser = require('rss-parser');
-const parser = new Parser();
+const axios = require('axios');
 
 exports.handler = async (event) => {
   try {
-    const proxyUrl = 'https://cors-anywhere.herokuapp.com/';
     const feeds = [
-      { url: `${proxyUrl}https://www.lemonde.fr/rss/une.xml`, source: 'Le Monde' },
-      { url: `${proxyUrl}https://www.liberation.fr/arc/0101/feed/`, source: 'Libération' }
+      { url: 'https://api.rss2json.com/v1/api.json?rss_url=https%3A%2F%2Fwww.lemonde.fr%2Frss%2Fune.xml', source: 'Le Monde' },
+      { url: 'https://api.rss2json.com/v1/api.json?rss_url=https%3A%2F%2Fwww.liberation.fr%2Farc%2F0101%2Ffeed%2F', source: 'Libération' }
     ];
 
     const allMedias = [];
     for (const { url, source } of feeds) {
       try {
         console.log(`Récupération du flux : ${url}`);
-        const feed = await parser.parseURL(url);
-        if (!feed.items || feed.items.length === 0) {
+        const response = await axios.get(url);
+        const items = response.data.items || [];
+        if (items.length === 0) {
           console.warn(`Aucun article trouvé pour ${url}`);
           continue;
         }
-        const mediasFromFeed = feed.items.map((item) => ({
+        const mediasFromFeed = items.map((item) => ({
           titre: item.title || "Titre inconnu",
-          description: item.contentSnippet || item.summary || "Aucune description disponible",
+          description: item.description || "Aucune description disponible",
           lien: item.link || "#",
           source: source,
         }));

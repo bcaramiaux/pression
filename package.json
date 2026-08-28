@@ -20,6 +20,7 @@
   "homepage": "https://github.com/bcaramiaux/pression#readme",
   "dependencies": {
     "@netlify/functions": "^6.0.0",
+    "axios": "^1.20.0",
     "express": "^5.2.1",
     "rss-parser": "^3.13.0",
     "serverless-http": "^4.0.0"
