@@ -1,22 +1,15 @@
 async function fetchMedias() {
   try {
-    const response = await fetch('/.netlify/functions/get-newsapi');
+    const response = await fetch('/.netlify/functions/get-rss');
     if (!response.ok) {
       throw new Error(`Erreur HTTP : ${response.status}`);
     }
     const medias = await response.json();
-
-    if (medias.message) {
-      // Affiche un message si aucun article n'est trouvé
-      document.getElementById('medias-list').innerHTML = `<p>${medias.message}</p>`;
-      return;
-    }
-
     displayMedias(medias);
   } catch (error) {
-    console.error("Erreur lors de la récupération des médias :", error);
+    console.error("Erreur :", error);
     document.getElementById('medias-list').innerHTML =
-      `<p style="color: red;">Erreur : ${error.message}. Veuillez vérifier la clé API NewsAPI.</p>`;
+      `<p style="color: red;">Erreur : ${error.message}</p>`;
   }
 }
 
