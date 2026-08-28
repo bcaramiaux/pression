@@ -1,38 +1,58 @@
 body {
   font-family: Arial, sans-serif;
+  line-height: 1.6;
+  margin: 0;
+  padding: 20px;
+  background-color: #f9f9f9;
+  color: #333;
+}
+
+.container {
   max-width: 800px;
   margin: 0 auto;
+  background: white;
   padding: 20px;
+  border-radius: 8px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+h1 {
+  text-align: center;
+  color: #2c3e50;
 }
 
 #medias-list {
-  margin: 20px 0;
+  margin-top: 20px;
 }
 
 .media {
-  border: 1px solid #ddd;
-  padding: 10px;
-  margin: 10px 0;
+  border: 1px solid #e1e1e1;
+  padding: 15px;
+  margin-bottom: 15px;
   border-radius: 5px;
+  background: #fff;
 }
 
-form {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+.media h3 {
+  margin-top: 0;
+  margin-bottom: 10px;
 }
 
-input, textarea {
-  padding: 8px;
-  border: 1px solid #ddd;
-  border-radius: 4px;
+.media a {
+  color: #2c3e50;
+  text-decoration: none;
 }
 
-button {
-  padding: 10px;
-  background-color: #0070f3;
-  color: white;
-  border: none;
-  border-radius: 4px;
-  cursor: pointer;
+.media a:hover {
+  text-decoration: underline;
+}
+
+.media p {
+  margin-bottom: 10px;
+  color: #555;
+}
+
+.source {
+  color: #7f8c8d;
+  font-style: italic;
 }
