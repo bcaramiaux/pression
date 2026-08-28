@@ -8,22 +8,40 @@ exports.handler = async (event) => {
     ];
 
     const allMedias = [];
+    const today = new Date();
+    today.setHours(0, 0, 0, 0); // Début de la journée (00:00:00)
+
     for (const { url, source } of feeds) {
       try {
         console.log(`Récupération du flux : ${url}`);
         const response = await axios.get(url);
         const items = response.data.items || [];
+
         if (items.length === 0) {
           console.warn(`Aucun article trouvé pour ${url}`);
           continue;
         }
-        const mediasFromFeed = items.map((item) => ({
-          titre: item.title || "Titre inconnu",
-          description: item.description || "Aucune description disponible",
-          lien: item.link || "#",
-          source: source,
-        }));
-        allMedias.push(...mediasFromFeed);
+
+        const mediasFromFeed = items.map((item) => {
+          const pubDate = new Date(item.pubDate || item.isoDate || today);
+
+          return {
+            titre: item.title || "Titre inconnu",
+            description: item.description || "Aucune description disponible",
+            lien: item.link || "#",
+            source: source,
+            date: pubDate.toISOString(), // Stocke la date au format ISO
+            pubDate: pubDate, // Objet Date pour comparaison
+          };
+        });
+
+        // Filtre les articles publiés aujourd'hui
+        const todayMedias = mediasFromFeed.filter(media => {
+          const mediaDate = new Date(media.date);
+          return mediaDate >= today;
+        });
+
+        allMedias.push(...todayMedias);
       } catch (feedError) {
         console.error(`Erreur pour le flux ${url}:`, feedError.message);
       }

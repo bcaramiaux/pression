@@ -16,19 +16,33 @@ async function fetchMedias() {
 function displayMedias(medias) {
   const mediasList = document.getElementById('medias-list');
   if (medias.length === 0) {
-    mediasList.innerHTML = `<p>Aucun article trouvé.</p>`;
+    mediasList.innerHTML = `<p>Aucun article trouvé pour aujourd'hui.</p>`;
     return;
   }
 
+  // Formate la date en français (ex: 28/08/2026)
+  const dateFormatter = new Intl.DateTimeFormat('fr-FR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+
   mediasList.innerHTML = medias
     .map(
-      (media) => `
-      <div class="media">
-        <h3><a href="${media.lien}" target="_blank" rel="noopener noreferrer">${media.titre}</a></h3>
-        <p>${media.description}</p>
-        <small class="source">Source : ${media.source}</small>
-      </div>
-    `
+      (media) => {
+        const date = new Date(media.date);
+        const formattedDate = dateFormatter.format(date);
+
+        return `
+        <div class="media">
+          <h3><a href="${media.lien}" target="_blank" rel="noopener noreferrer">${media.titre}</a></h3>
+          <p>${media.description}</p>
+          <small class="source">Source : ${media.source} | Publié le : ${formattedDate}</small>
+        </div>
+      `;
+      }
     )
     .join('');
 }
