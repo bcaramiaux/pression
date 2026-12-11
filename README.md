@@ -1,6 +1,6 @@
 # pression
 
-Revue de presse : récupère les titres des flux RSS de ~45 médias francophones et les affiche sur la période choisie (Aujourd'hui, Hier, 7/30/90 derniers jours ou dates personnalisées).
+Revue de presse : récupère les titres des flux RSS de ~40 médias francophones et les affiche sur la période choisie (Aujourd'hui, Hier, 7/30/90 derniers jours ou dates personnalisées).
 
 - `lib/feeds.js` : la liste des médias. Pour en ajouter un, ajoutez une ligne `{ source, url, categorie }`.
 - `functions/get-rss.js` : `GET /api/get-rss?from=<ISO>&to=<ISO>&sources=Le Monde,RFI`.
