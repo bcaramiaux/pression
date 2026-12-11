@@ -3,16 +3,47 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Liste des Médias</title>
-  <link rel="stylesheet" href="styles.css">
+  <title>Pression · Revue de presse</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div class="container">
-    <h1>Derniers articles de Le Monde et Libération</h1>
+    <h1>Pression</h1>
+    <p class="subtitle">Les titres de la presse francophone, sur la période de votre choix.</p>
+
+    <div class="controls">
+      <div class="period" role="group" aria-label="Période">
+        <button type="button" data-period="today">Aujourd'hui</button>
+        <button type="button" data-period="yesterday">Hier</button>
+        <button type="button" data-period="7d">7 derniers jours</button>
+        <button type="button" data-period="30d">30 derniers jours</button>
+        <button type="button" data-period="90d">90 derniers jours</button>
+        <button type="button" data-period="custom">Personnalisée</button>
+      </div>
+
+      <div class="custom-range" hidden>
+        <label>Du <input type="date" id="date-from"></label>
+        <label>au <input type="date" id="date-to"></label>
+        <button type="button" id="apply-custom">Appliquer</button>
+      </div>
+
+      <div class="filters">
+        <select id="source-filter" aria-label="Média">
+          <option value="">Tous les médias</option>
+        </select>
+        <input type="search" id="search" placeholder="Rechercher dans les titres…" aria-label="Rechercher">
+      </div>
+    </div>
+
+    <p id="status" class="status"></p>
     <div id="medias-list">
-      <!-- Les médias seront affichés ici dynamiquement -->
       <p>Chargement des articles en cours...</p>
     </div>
+    <button type="button" id="more" class="more" hidden>Afficher plus</button>
+    <details id="errors" class="errors" hidden>
+      <summary></summary>
+      <ul></ul>
+    </details>
   </div>
 
   <script src="script.js"></script>
