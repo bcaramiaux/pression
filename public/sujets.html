@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pression · Les sujets du moment</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="container">
+    <nav class="tabs" aria-label="Pages">
+      <a href="index.html">Titres</a>
+      <a href="sujets.html" aria-current="page">Sujets</a>
+    </nav>
+    <h1>Pression</h1>
+    <p class="subtitle">Les sujets repris par plusieurs médias sur la période choisie.</p>
+
+    <div class="controls">
+      <div class="period" role="group" aria-label="Période">
+        <button type="button" data-period="today">Aujourd'hui</button>
+        <button type="button" data-period="yesterday">Hier</button>
+        <button type="button" data-period="7d">7 derniers jours</button>
+        <button type="button" data-period="30d">30 derniers jours</button>
+        <button type="button" data-period="90d">90 derniers jours</button>
+        <button type="button" data-period="custom">Personnalisée</button>
+      </div>
+
+      <div class="custom-range" hidden>
+        <label>Du <input type="date" id="date-from"></label>
+        <label>au <input type="date" id="date-to"></label>
+        <button type="button" id="apply-custom">Appliquer</button>
+      </div>
+    </div>
+
+    <p id="status" class="status"></p>
+    <div id="topics">
+      <p>Analyse des sujets en cours...</p>
+    </div>
+    <p class="method">
+      Comment c'est calculé : les titres de la période sont découpés en mots-clés
+      (noms propres, mots et paires de mots). Un mot-clé repris par plusieurs
+      médias forme un sujet ; les mots-clés qui reviennent dans les mêmes articles
+      sont regroupés. Les sujets sont classés par nombre de médias, puis
+      d'articles. C'est une méthode automatique : des sujets proches peuvent être
+      séparés ou réunis.
+    </p>
+    <details id="errors" class="errors" hidden>
+      <summary></summary>
+      <ul></ul>
+    </details>
+  </div>
+
+  <script src="period.js"></script>
+  <script src="sujets.js"></script>
+</body>
+</html>

@@ -1,88 +1,21 @@
 const PAGE_SIZE = 100;
 
+const {
+  getRange, describeRange, coverageWarning, renderErrors, escapeHtml, safeUrl, dateTimeFormatter,
+} = window.Pression;
+
+// ?q=... (lien depuis la page Sujets) pré-remplit la recherche.
+const initialQuery = new URLSearchParams(location.search).get('q') || '';
+
 const state = {
-  period: localStorage.getItem('pression.period') || 'today',
-  customFrom: null,
-  customTo: null,
   source: '',
-  search: '',
+  search: initialQuery,
   articles: [],
   shown: PAGE_SIZE,
   sourcesLoaded: false,
 };
 
 const $ = (sel) => document.querySelector(sel);
-
-const dateTimeFormatter = new Intl.DateTimeFormat('fr-FR', {
-  day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
-});
-const dateFormatter = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
-
-function escapeHtml(str) {
-  return String(str ?? '').replace(/[&<>"']/g, (c) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-  }[c]));
-}
-
-function safeUrl(url) {
-  return /^https?:\/\//i.test(url || '') ? url : '#';
-}
-
-function startOfDay(d) {
-  const x = new Date(d);
-  x.setHours(0, 0, 0, 0);
-  return x;
-}
-
-function addDays(d, n) {
-  const x = new Date(d);
-  x.setDate(x.getDate() + n);
-  return x;
-}
-
-function toInputValue(d) {
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
-// Calcule la période dans le fuseau horaire du navigateur.
-// "7 derniers jours" = aujourd'hui + les 6 jours précédents, comme Google Analytics.
-function getRange() {
-  const now = new Date();
-  const today = startOfDay(now);
-  switch (state.period) {
-    case 'yesterday':
-      return { from: addDays(today, -1), to: new Date(today.getTime() - 1) };
-    case '7d':
-      return { from: addDays(today, -6), to: now };
-    case '30d':
-      return { from: addDays(today, -29), to: now };
-    case '90d':
-      return { from: addDays(today, -89), to: now };
-    case 'custom': {
-      const from = state.customFrom ? startOfDay(state.customFrom) : addDays(today, -6);
-      const toDay = state.customTo ? startOfDay(state.customTo) : today;
-      return { from, to: new Date(addDays(toDay, 1).getTime() - 1) };
-    }
-    case 'today':
-    default:
-      return { from: today, to: now };
-  }
-}
-
-function describeRange({ from, to }) {
-  const a = dateFormatter.format(from);
-  const b = dateFormatter.format(to);
-  return a === b ? `le ${a}` : `du ${a} au ${b}`;
-}
-
-function updatePeriodButtons() {
-  document.querySelectorAll('.period button').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.period === state.period);
-    btn.setAttribute('aria-pressed', btn.dataset.period === state.period);
-  });
-  $('.custom-range').hidden = state.period !== 'custom';
-}
 
 function fillSources(sources) {
   if (state.sourcesLoaded || !Array.isArray(sources)) return;
@@ -144,31 +77,19 @@ function renderStatus(data, range) {
   if (data.scrapedAt) parts.push(`· mis à jour à ${dateTimeFormatter.format(new Date(data.scrapedAt))}`);
   let html = escapeHtml(parts.join(' '));
 
-  if (data.archiveStart && new Date(data.archiveStart) > range.from) {
-    const since = dateFormatter.format(new Date(data.archiveStart));
-    html += `<br><span class="warning">${
-      data.mode === 'live'
-        ? `Sans base de données, seuls les derniers articles des flux RSS sont disponibles (depuis le ${since}).`
-        : `L'archive ne remonte qu'au ${since} : la période choisie n'est que partiellement couverte.`
-    }</span>`;
-  }
+  html += coverageWarning(data, range);
   $('#status').innerHTML = html;
 }
 
-function renderErrors(errors) {
-  const box = $('#errors');
-  box.hidden = errors.length === 0;
-  box.querySelector('summary').textContent =
-    `${errors.length} flux indisponible${errors.length > 1 ? 's' : ''} lors du dernier scraping`;
-  box.querySelector('ul').innerHTML = errors
-    .map((e) => `<li><strong>${escapeHtml(e.source)}</strong> : ${escapeHtml(e.error)}</li>`)
-    .join('');
+// Recherche insensible à la casse et aux accents.
+function fold(str) {
+  return String(str || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
 
 function render() {
-  const q = state.search.trim().toLowerCase();
+  const q = fold(state.search.trim());
   const filtered = q
-    ? state.articles.filter((a) => `${a.titre} ${a.description}`.toLowerCase().includes(q))
+    ? state.articles.filter((a) => fold(`${a.titre} ${a.description}`).includes(q))
     : state.articles;
 
   const list = $('#medias-list');
@@ -191,25 +112,8 @@ function render() {
 }
 
 function init() {
-  const today = new Date();
-  $('#date-from').value = toInputValue(addDays(today, -6));
-  $('#date-to').value = toInputValue(today);
-  $('#date-from').max = $('#date-to').max = toInputValue(today);
-
-  document.querySelectorAll('.period button').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.period = btn.dataset.period;
-      localStorage.setItem('pression.period', state.period);
-      updatePeriodButtons();
-      if (state.period !== 'custom') fetchMedias();
-    });
-  });
-
-  $('#apply-custom').addEventListener('click', () => {
-    state.customFrom = $('#date-from').value ? new Date(`${$('#date-from').value}T00:00`) : null;
-    state.customTo = $('#date-to').value ? new Date(`${$('#date-to').value}T00:00`) : null;
-    fetchMedias();
-  });
+  window.Pression.init(fetchMedias);
+  $('#search').value = state.search;
 
   $('#source-filter').addEventListener('change', (e) => {
     state.source = e.target.value;
@@ -227,7 +131,6 @@ function init() {
     render();
   });
 
-  updatePeriodButtons();
   fetchMedias();
 }
 
