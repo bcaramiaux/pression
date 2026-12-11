@@ -152,3 +152,182 @@ h1 {
   font-size: 0.85em;
   color: #7f8c8d;
 }
+
+/* Navigation entre les pages */
+.tabs {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.tabs a {
+  color: #7f8c8d;
+  text-decoration: none;
+  padding: 4px 14px;
+  border-bottom: 2px solid transparent;
+}
+
+.tabs a:hover {
+  color: #2c3e50;
+}
+
+.tabs a[aria-current="page"] {
+  color: #2c3e50;
+  font-weight: bold;
+  border-bottom-color: #2c3e50;
+}
+
+/* Page Sujets */
+#topics {
+  margin-top: 20px;
+}
+
+.loading {
+  text-align: center;
+  color: #7f8c8d;
+}
+
+.topic {
+  border: 1px solid #e1e1e1;
+  border-radius: 5px;
+  padding: 15px;
+  margin-bottom: 15px;
+}
+
+.topic header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.rank {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #2c3e50;
+  color: #fff;
+  font-size: 0.85em;
+  font-weight: bold;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.topic-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.topic h2 {
+  margin: 0;
+  font-size: 1.2em;
+  color: #2c3e50;
+}
+
+.topic-meta {
+  color: #7f8c8d;
+  font-size: 0.85em;
+}
+
+.spark {
+  flex: none;
+  fill: #5d7a96;
+}
+
+.spark rect:hover {
+  fill: #2c3e50;
+}
+
+.coverage {
+  height: 4px;
+  background: #eef2f5;
+  border-radius: 2px;
+  margin: 10px 0;
+  overflow: hidden;
+}
+
+.coverage span {
+  display: block;
+  height: 100%;
+  background: #5d7a96;
+}
+
+.tags {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tags li {
+  background: #eef2f5;
+  color: #2c3e50;
+  border-radius: 12px;
+  padding: 1px 10px;
+  font-size: 0.85em;
+}
+
+.headlines {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.headlines li {
+  padding: 5px 0;
+  border-top: 1px solid #f0f0f0;
+}
+
+.headlines a {
+  color: #2c3e50;
+  text-decoration: none;
+  display: block;
+}
+
+.headlines a:hover {
+  text-decoration: underline;
+}
+
+.more-headlines summary {
+  cursor: pointer;
+  color: #5d7a96;
+  font-size: 0.9em;
+  padding: 4px 0;
+}
+
+.outlets {
+  font-size: 0.85em;
+  color: #555;
+  margin: 10px 0 6px;
+}
+
+.outlets .count {
+  color: #7f8c8d;
+  font-size: 0.9em;
+}
+
+.see-all {
+  font-size: 0.9em;
+  color: #5d7a96;
+  text-decoration: none;
+}
+
+.see-all:hover {
+  text-decoration: underline;
+}
+
+.method {
+  font-size: 0.8em;
+  color: #7f8c8d;
+  margin-top: 20px;
+}
+
+@media (max-width: 560px) {
+  .spark {
+    display: none;
+  }
+}
