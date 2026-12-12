@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pression · Résumés du jour</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="container">
+    <nav class="tabs" aria-label="Pages">
+      <a href="index.html">Titres</a>
+      <a href="sujets.html">Sujets</a>
+      <a href="resumes.html" aria-current="page">Résumés</a>
+    </nav>
+    <h1>Pression</h1>
+    <p class="subtitle">Les sujets du jour, résumés chaque matin à partir des titres des médias.</p>
+
+    <div class="controls">
+      <div class="filters">
+        <label>Jour <select id="day"></select></label>
+      </div>
+    </div>
+
+    <p id="status" class="status"></p>
+    <div id="topics">
+      <p class="loading">Chargement des résumés…</p>
+    </div>
+    <p class="method">
+      Comment c'est fait : chaque matin, les articles des dernières 24 heures sont
+      regroupés par mots-clés, comme sur la page « Sujets ». Un petit modèle de
+      langue libre, qui tourne sans service payant, lit ensuite les titres de
+      chaque groupe et en écrit le nom et une synthèse de deux ou trois phrases.
+      Le modèle peut se tromper : les titres sources sont donnés sous chaque
+      résumé.
+    </p>
+  </div>
+
+  <script src="period.js"></script>
+  <script src="resumes.js"></script>
+</body>
+</html>

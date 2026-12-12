@@ -1,0 +1,97 @@
+# Résumés quotidiens des sujets par un modèle de langue local (Ollama).
+# Voir scripts/llm-topics.js. Aucun service payant ni clé d'API.
+#
+# Secret nécessaire : MONGODB_URI (Settings > Secrets and variables > Actions).
+# Variable facultative : OLLAMA_MODEL (défaut qwen2.5:3b, ex. llama3.2:3b).
+name: Résumés des sujets (LLM)
+
+on:
+  schedule:
+    # 5 h UTC = 6 h à Paris en hiver, 7 h en été.
+    - cron: '0 5 * * *'
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: 'Fenêtre analysée, en heures'
+        default: '24'
+      max_topics:
+        description: 'Nombre de sujets à résumer'
+        default: '20'
+      dry_run:
+        description: "Essai à blanc (n'écrit rien dans MongoDB)"
+        type: boolean
+        default: false
+  # Essai à blanc sur 5 sujets quand le pipeline change dans une pull request.
+  pull_request:
+    paths:
+      - 'scripts/llm-topics.js'
+      - 'lib/topics.js'
+      - '.github/workflows/llm-topics.yml'
+
+concurrency:
+  group: llm-topics-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  summarise:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      OLLAMA_MODEL: ${{ vars.OLLAMA_MODEL || 'qwen2.5:3b' }}
+      OLLAMA_MODELS: ${{ github.workspace }}/.ollama-models
+      MONGODB_URI: ${{ secrets.MONGODB_URI }}
+      LLM_TOPICS_HOURS: ${{ inputs.hours || '24' }}
+      LLM_TOPICS_MAX: ${{ github.event_name == 'pull_request' && '5' || inputs.max_topics || '20' }}
+      LLM_TOPICS_DRY_RUN: ${{ (github.event_name == 'pull_request' || inputs.dry_run) && '1' || '0' }}
+      LLM_TOPICS_OUT: ${{ github.workspace }}/llm-topics.json
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Installer Ollama
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          # Le script démarre un service système ; on lance le nôtre pour que
+          # les modèles soient dans un dossier mis en cache.
+          sudo systemctl stop ollama || true
+          sudo systemctl disable ollama || true
+
+      - name: Cache du modèle
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.OLLAMA_MODELS }}
+          key: ollama-${{ env.OLLAMA_MODEL }}-v1
+
+      - name: Démarrer Ollama et charger le modèle
+        run: |
+          mkdir -p "$OLLAMA_MODELS"
+          nohup ollama serve > ollama.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:11434/api/version && break
+            sleep 1
+          done
+          ollama pull "$OLLAMA_MODEL"
+          ollama list
+
+      - name: Écrire les résumés
+        run: node scripts/llm-topics.js
+
+      - name: Conserver le résultat
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: llm-topics
+          path: |
+            llm-topics.json
+            ollama.log
+          if-no-files-found: ignore
+          retention-days: 14

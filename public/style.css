@@ -331,3 +331,9 @@ h1 {
     display: none;
   }
 }
+
+.synthesis {
+  margin: 8px 0 10px;
+  font-size: 1.02em;
+  color: #2c3e50;
+}
