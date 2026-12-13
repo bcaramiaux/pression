@@ -47,19 +47,19 @@ const SCHEMA = {
   properties: {
     nom: { type: 'string' },
     synthese: { type: 'string' },
-    articles: { type: 'array', items: { type: 'integer' } },
+    hors_sujet: { type: 'array', items: { type: 'integer' } },
   },
-  required: ['nom', 'synthese', 'articles'],
+  required: ['nom', 'synthese', 'hors_sujet'],
 };
 
 const SYSTEM = [
   'Tu es un journaliste qui rédige une revue de presse en français.',
   'On te donne des titres d\'articles de plusieurs médias, regroupés automatiquement autour d\'un même sujet.',
-  'Les articles sont numérotés. Le regroupement est imparfait : certains articles parlent d\'autre chose.',
+  'Les articles sont numérotés, des plus centraux aux moins centraux. Le regroupement est imparfait : quelques articles peuvent parler d\'autre chose.',
   'Commence par repérer le sujet principal, celui que partagent la plupart des articles, puis réponds uniquement par un objet JSON avec trois champs :',
   '- "nom" : le nom du sujet, court et précis (3 à 8 mots), sans guillemets ni point final ;',
   '- "synthese" : 2 ou 3 phrases factuelles et neutres qui résument ce que disent les articles sur ce sujet principal, sans rien inventer au-delà des titres ;',
-  '- "articles" : les numéros des articles qui traitent vraiment de ce sujet principal. N\'y mets pas les articles hors sujet, même s\'ils partagent un mot-clé.',
+  '- "hors_sujet" : les numéros des seuls articles qui ne parlent pas du sujet principal (une liste vide si tous en parlent). Un article qui traite d\'un aspect ou d\'une suite du sujet principal n\'est pas hors sujet.',
   'Ignore les articles hors sujet dans le nom et la synthèse.',
 ].join('\n');
 
@@ -73,21 +73,10 @@ function clean(text, max) {
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 }
 
-// Articles d'un sujet : l'index du regroupement n'étant pas exposé par
-// buildTopics, on reprend les titres retenus puis on complète avec les autres
-// articles qui contiennent le libellé ou un mot-clé du sujet.
+// Articles d'un sujet envoyés au modèle : les plus centraux du regroupement
+// (voir `members` dans lib/topics.js).
 function articlesOf(topic, articles) {
-  const picked = new Map();
-  for (const h of topic.headlines) picked.set(h.lien, h);
-  const needles = [topic.label, ...topic.keywords].map((k) => k.toLowerCase());
-  for (const a of articles) {
-    if (picked.size >= MAX_HEADLINES) break;
-    if (picked.has(a.lien)) continue;
-    const title = a.titre.toLowerCase();
-    if (needles.some((n) => title.includes(n))) picked.set(a.lien, a);
-  }
-  const byLink = new Map(articles.map((a) => [a.lien, a]));
-  return [...picked.values()].map((h) => byLink.get(h.lien) || h);
+  return topic.members.slice(0, MAX_HEADLINES).map((i) => articles[i]);
 }
 
 function buildPrompt(topic, items) {
@@ -145,17 +134,17 @@ function validate(raw, items) {
   const n = sentences(synthese).length;
   if (n < 2 || n > 4) return { error: `"synthese" doit contenir 2 ou 3 phrases (reçu : ${n})` };
 
-  // Articles retenus : numéros valides uniquement. Les médias et les titres
-  // sources affichés en découlent, pour ne pas montrer d'article hors sujet.
-  const picked = [...new Set((Array.isArray(obj.articles) ? obj.articles : [])
-    .map((n) => Number(n))
-    .filter((n) => Number.isInteger(n) && n >= 1 && n <= items.length))]
-    .map((n) => items[n - 1]);
-  const minArticles = Math.min(2, items.length);
-  if (picked.length < minArticles) {
-    return { error: `"articles" doit lister les numéros (de 1 à ${items.length}) des articles qui traitent du sujet` };
+  // Articles hors sujet : numéros valides uniquement. Les médias et les titres
+  // sources affichés viennent des autres articles.
+  const off = new Set((Array.isArray(obj.hors_sujet) ? obj.hors_sujet : [])
+    .map((x) => Number(x))
+    .filter((x) => Number.isInteger(x) && x >= 1 && x <= items.length));
+  const kept = items.filter((_, i) => !off.has(i + 1));
+  const minKept = Math.min(items.length, Math.max(2, Math.ceil(items.length * 0.25)));
+  if (kept.length < minKept) {
+    return { error: `"hors_sujet" ne doit lister que les quelques articles qui ne parlent pas du sujet principal, pas ${off.size} sur ${items.length}` };
   }
-  return { value: { nom, synthese, articles: picked } };
+  return { value: { nom, synthese, articles: kept } };
 }
 
 async function summarise(topic, articles) {
@@ -195,17 +184,12 @@ function mediasOf(articles) {
   return [...count].sort((x, y) => y[1] - x[1]).map(([source]) => source);
 }
 
-// Titres sources : le plus récent de chaque média, médias les plus présents d'abord.
+// Titres sources : les articles les plus centraux, un par média.
 function headlinesOf(articles, max) {
-  const latest = new Map();
-  for (const a of articles) {
-    const cur = latest.get(a.source);
-    if (!cur || new Date(a.date) > new Date(cur.date)) latest.set(a.source, a);
-  }
-  return mediasOf(articles).slice(0, max).map((source) => {
-    const a = latest.get(source);
-    return { titre: a.titre, lien: a.lien, source: a.source, date: a.date };
-  });
+  const bySource = new Map();
+  for (const a of articles) if (!bySource.has(a.source)) bySource.set(a.source, a);
+  return [...bySource.values()].slice(0, max)
+    .map((a) => ({ titre: a.titre, lien: a.lien, source: a.source, date: a.date }));
 }
 
 function markdownSummary(doc) {
@@ -238,7 +222,7 @@ async function main() {
   console.log(`${data.articles.length} articles (${data.mode}) du ${from.toISOString()} au ${to.toISOString()}.`);
   if (!data.articles.length) throw new Error('Aucun article sur la période.');
 
-  const synthesis = buildTopics(data.articles, { maxTopics: MAX_TOPICS, timeZone: TIME_ZONE });
+  const synthesis = buildTopics(data.articles, { maxTopics: MAX_TOPICS, timeZone: TIME_ZONE, withMembers: true });
   console.log(`${synthesis.topics.length} sujets par mots-clés. Modèle : ${MODEL}.`);
 
   const topics = [];
