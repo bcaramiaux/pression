@@ -47,19 +47,17 @@ const SCHEMA = {
   properties: {
     nom: { type: 'string' },
     synthese: { type: 'string' },
-    hors_sujet: { type: 'array', items: { type: 'integer' } },
   },
-  required: ['nom', 'synthese', 'hors_sujet'],
+  required: ['nom', 'synthese'],
 };
 
 const SYSTEM = [
   'Tu es un journaliste qui rédige une revue de presse en français.',
   'On te donne des titres d\'articles de plusieurs médias, regroupés automatiquement autour d\'un même sujet.',
-  'Les articles sont numérotés, des plus centraux aux moins centraux. Le regroupement est imparfait : quelques articles peuvent parler d\'autre chose.',
-  'Commence par repérer le sujet principal, celui que partagent la plupart des articles, puis réponds uniquement par un objet JSON avec trois champs :',
+  'Le regroupement est imparfait : quelques articles peuvent parler d\'autre chose.',
+  'Repère le sujet principal, celui que partagent la plupart des articles, puis réponds uniquement par un objet JSON avec deux champs :',
   '- "nom" : le nom du sujet, court et précis (3 à 8 mots), sans guillemets ni point final ;',
   '- "synthese" : 2 ou 3 phrases factuelles et neutres qui résument ce que disent les articles sur ce sujet principal, sans rien inventer au-delà des titres ;',
-  '- "hors_sujet" : les numéros des seuls articles qui ne parlent pas du sujet principal (une liste vide si tous en parlent). Un article qui traite d\'un aspect ou d\'une suite du sujet principal n\'est pas hors sujet.',
   'Ignore les articles hors sujet dans le nom et la synthèse.',
 ].join('\n');
 
@@ -73,16 +71,19 @@ function clean(text, max) {
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 }
 
-// Articles d'un sujet envoyés au modèle : les plus centraux du regroupement
-// (voir `members` dans lib/topics.js).
+// Articles d'un sujet : le cœur du regroupement, des plus centraux aux moins
+// centraux (voir `members` dans lib/topics.js). Le choix est fait ici et non
+// par le modèle : un modèle de 3B classe mal les articles hors sujet.
 function articlesOf(topic, articles) {
-  return topic.members.slice(0, MAX_HEADLINES).map((i) => articles[i]);
+  const { order, core } = topic.members;
+  const n = Math.max(core, Math.min(order.length, 3));
+  return order.slice(0, n).map((i) => articles[i]);
 }
 
 function buildPrompt(topic, items) {
-  const lines = items.map((a, i) => {
+  const lines = items.slice(0, MAX_HEADLINES).map((a) => {
     const desc = clean(a.description, DESCRIPTION_CHARS);
-    return `${i + 1}. [${a.source}] ${clean(a.titre, 200)}${desc ? ` — ${desc}` : ''}`;
+    return `- [${a.source}] ${clean(a.titre, 200)}${desc ? ` — ${desc}` : ''}`;
   });
   return [
     `Mots-clés du regroupement : ${[topic.label, ...topic.keywords, ...topic.related].join(', ')}`,
@@ -118,8 +119,7 @@ function sentences(text) {
 }
 
 // Vérifie et normalise la réponse. Renvoie { value } ou { error }.
-// `items` : les articles envoyés au modèle, dans l'ordre de leur numéro.
-function validate(raw, items) {
+function validate(raw) {
   let obj;
   try {
     obj = JSON.parse(raw);
@@ -134,17 +134,7 @@ function validate(raw, items) {
   const n = sentences(synthese).length;
   if (n < 2 || n > 4) return { error: `"synthese" doit contenir 2 ou 3 phrases (reçu : ${n})` };
 
-  // Articles hors sujet : numéros valides uniquement. Les médias et les titres
-  // sources affichés viennent des autres articles.
-  const off = new Set((Array.isArray(obj.hors_sujet) ? obj.hors_sujet : [])
-    .map((x) => Number(x))
-    .filter((x) => Number.isInteger(x) && x >= 1 && x <= items.length));
-  const kept = items.filter((_, i) => !off.has(i + 1));
-  const minKept = Math.min(items.length, Math.max(2, Math.ceil(items.length * 0.25)));
-  if (kept.length < minKept) {
-    return { error: `"hors_sujet" ne doit lister que les quelques articles qui ne parlent pas du sujet principal, pas ${off.size} sur ${items.length}` };
-  }
-  return { value: { nom, synthese, articles: kept } };
+  return { value: { nom, synthese } };
 }
 
 async function summarise(topic, articles) {
@@ -157,15 +147,13 @@ async function summarise(topic, articles) {
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
     const started = Date.now();
     const reply = await chat(messages);
-    const check = validate(reply.content || '', items);
+    const check = validate(reply.content || '');
     const secs = ((Date.now() - started) / 1000).toFixed(1);
     if (check.value) {
       console.log(`  ✓ ${check.value.nom} (${secs} s, ${reply.promptTokens} + ${reply.outputTokens} tokens)`);
-      console.log(`    ${check.value.articles.length}/${items.length} articles retenus`);
-      for (const a of items) {
-        if (!check.value.articles.includes(a)) console.log(`    hors sujet : [${a.source}] ${clean(a.titre, 100)}`);
-      }
-      return { ...check.value, articlesSent: items.length };
+      console.log(`    ${items.length}/${topic.articleCount} articles au cœur du sujet, dont :`);
+      for (const h of headlinesOf(items, 5)) console.log(`    · [${h.source}] ${clean(h.titre, 100)}`);
+      return { ...check.value, articles: items, articlesSent: Math.min(items.length, MAX_HEADLINES) };
     }
     lastError = check.error;
     console.log(`  ✗ essai ${attempt} : ${check.error} (${secs} s)`);
