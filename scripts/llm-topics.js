@@ -231,7 +231,8 @@ async function main() {
         sources: topic.sources,
         articlesKept: s.articles.length,
         articlesSent: s.articlesSent,
-        headlines: headlinesOf(s.articles, Infinity),
+        // Tous les articles retenus, affichés par média sous « Qui en parle ».
+        articles: s.articles.map((x) => ({ titre: x.titre, lien: x.lien, source: x.source, date: x.date })),
         firstSeen: topic.firstSeen,
         lastSeen: topic.lastSeen,
       });

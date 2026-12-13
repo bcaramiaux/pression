@@ -338,6 +338,32 @@ h1 {
   color: #2c3e50;
 }
 
-.outlets + .outlet-links {
-  margin-top: -6px;
+.outlets-toggle summary {
+  cursor: pointer;
+  color: #2c3e50;
+  margin: 6px 0;
+}
+
+.outlet-links {
+  list-style: none;
+  padding-left: 0;
+  margin: 6px 0 0;
+}
+
+.outlet-links > li {
+  margin-bottom: 8px;
+}
+
+.media-articles {
+  margin: 2px 0 0;
+  padding-left: 18px;
+}
+
+.media-articles a {
+  color: #2c3e50;
+  text-decoration: none;
+}
+
+.media-articles a:hover {
+  text-decoration: underline;
 }
