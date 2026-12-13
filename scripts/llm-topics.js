@@ -172,7 +172,7 @@ function mediasOf(articles) {
   return [...count].sort((x, y) => y[1] - x[1]).map(([source]) => source);
 }
 
-// Titres sources : les articles les plus centraux, un par média.
+// Un article par média (le plus central), affiché sous « Qui en parle ».
 function headlinesOf(articles, max) {
   const bySource = new Map();
   for (const a of articles) if (!bySource.has(a.source)) bySource.set(a.source, a);
@@ -231,7 +231,7 @@ async function main() {
         sources: topic.sources,
         articlesKept: s.articles.length,
         articlesSent: s.articlesSent,
-        headlines: headlinesOf(s.articles, 5),
+        headlines: headlinesOf(s.articles, Infinity),
         firstSeen: topic.firstSeen,
         lastSeen: topic.lastSeen,
       });
