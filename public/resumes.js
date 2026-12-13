@@ -48,25 +48,27 @@ function render(summary) {
 
   box.innerHTML = summary.topics
     .map((t, i) => {
-      const headline = (h) => `
-        <li>
-          <a href="${escapeHtml(safeUrl(h.lien))}" target="_blank" rel="noopener noreferrer">${escapeHtml(h.titre)}</a>
-          <small class="source">${escapeHtml(h.source)} · ${dateTimeFormatter.format(new Date(h.date))}</small>
-        </li>`;
-      const headlines = t.headlines || [];
+      // Un lien par média : son article le plus central sur le sujet.
+      const byMedia = new Map((t.headlines || []).map((h) => [h.source, h]));
+      const outlet = (m) => {
+        const h = byMedia.get(m);
+        return h
+          ? `<li><strong>${escapeHtml(m)}</strong> · <a href="${escapeHtml(safeUrl(h.lien))}" target="_blank" rel="noopener noreferrer">${escapeHtml(h.titre)}</a></li>`
+          : `<li><strong>${escapeHtml(m)}</strong></li>`;
+      };
       return `
         <article class="topic">
           <header>
             <span class="rank">${i + 1}</span>
             <div class="topic-title">
               <h2>${escapeHtml(t.nom)}</h2>
-              <div class="topic-meta">${plural(t.sourceCount, 'média')} · ${plural(t.articleCount, 'article')}</div>
+              <div class="topic-meta">${plural(t.medias.length, 'média')} · ${plural(t.articlesKept || t.articleCount, 'article')}</div>
             </div>
           </header>
           <p class="synthesis">${escapeHtml(t.synthese)}</p>
-          <p class="outlets"><strong>Qui en parle :</strong> ${t.medias.map(escapeHtml).join(', ')}</p>
-          ${headlines.length ? `<details class="more-headlines"><summary>${plural(headlines.length, 'titre source')}</summary><ul class="headlines">${headlines.map(headline).join('')}</ul></details>` : ''}
-          <a class="see-all" href="index.html?q=${encodeURIComponent(t.label)}">Voir les articles sur « ${escapeHtml(t.label)} » →</a>
+          <p class="outlets"><strong>Qui en parle :</strong></p>
+          <ul class="headlines outlet-links">${t.medias.slice(0, 6).map(outlet).join('')}</ul>
+          ${t.medias.length > 6 ? `<details class="more-headlines"><summary>${plural(t.medias.length - 6, 'autre média')}</summary><ul class="headlines outlet-links">${t.medias.slice(6).map(outlet).join('')}</ul></details>` : ''}
         </article>`;
     })
     .join('');

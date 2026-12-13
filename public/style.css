@@ -337,3 +337,7 @@ h1 {
   font-size: 1.02em;
   color: #2c3e50;
 }
+
+.outlets + .outlet-links {
+  margin-top: -6px;
+}
