@@ -47,19 +47,20 @@ const SCHEMA = {
   properties: {
     nom: { type: 'string' },
     synthese: { type: 'string' },
-    medias: { type: 'array', items: { type: 'string' } },
+    articles: { type: 'array', items: { type: 'integer' } },
   },
-  required: ['nom', 'synthese', 'medias'],
+  required: ['nom', 'synthese', 'articles'],
 };
 
 const SYSTEM = [
   'Tu es un journaliste qui rédige une revue de presse en français.',
   'On te donne des titres d\'articles de plusieurs médias, regroupés automatiquement autour d\'un même sujet.',
-  'Réponds uniquement par un objet JSON avec trois champs :',
+  'Les articles sont numérotés. Le regroupement est imparfait : certains articles parlent d\'autre chose.',
+  'Commence par repérer le sujet principal, celui que partagent la plupart des articles, puis réponds uniquement par un objet JSON avec trois champs :',
   '- "nom" : le nom du sujet, court et précis (3 à 8 mots), sans guillemets ni point final ;',
-  '- "synthese" : 2 ou 3 phrases factuelles et neutres qui résument ce que disent les articles, sans rien inventer au-delà des titres ;',
-  '- "medias" : la liste des médias, écrits exactement comme dans l\'entrée, dont les articles traitent vraiment ce sujet.',
-  'Si quelques titres ne parlent pas du même sujet que la majorité, ignore-les.',
+  '- "synthese" : 2 ou 3 phrases factuelles et neutres qui résument ce que disent les articles sur ce sujet principal, sans rien inventer au-delà des titres ;',
+  '- "articles" : les numéros des articles qui traitent vraiment de ce sujet principal. N\'y mets pas les articles hors sujet, même s\'ils partagent un mot-clé.',
+  'Ignore les articles hors sujet dans le nom et la synthèse.',
 ].join('\n');
 
 function dayKey(date) {
@@ -90,13 +91,12 @@ function articlesOf(topic, articles) {
 }
 
 function buildPrompt(topic, items) {
-  const lines = items.map((a) => {
+  const lines = items.map((a, i) => {
     const desc = clean(a.description, DESCRIPTION_CHARS);
-    return `- [${a.source}] ${clean(a.titre, 200)}${desc ? ` — ${desc}` : ''}`;
+    return `${i + 1}. [${a.source}] ${clean(a.titre, 200)}${desc ? ` — ${desc}` : ''}`;
   });
   return [
     `Mots-clés du regroupement : ${[topic.label, ...topic.keywords, ...topic.related].join(', ')}`,
-    `Médias présents : ${topic.sources.map((s) => s.source).join(', ')}`,
     '',
     'Articles :',
     ...lines,
@@ -129,7 +129,8 @@ function sentences(text) {
 }
 
 // Vérifie et normalise la réponse. Renvoie { value } ou { error }.
-function validate(raw, topic) {
+// `items` : les articles envoyés au modèle, dans l'ordre de leur numéro.
+function validate(raw, items) {
   let obj;
   try {
     obj = JSON.parse(raw);
@@ -144,15 +145,17 @@ function validate(raw, topic) {
   const n = sentences(synthese).length;
   if (n < 2 || n > 4) return { error: `"synthese" doit contenir 2 ou 3 phrases (reçu : ${n})` };
 
-  // Les médias doivent exister dans le regroupement ; sinon on garde ceux du
-  // regroupement plutôt qu'une liste inventée.
-  const known = new Map(topic.sources.map((s) => [s.source.toLowerCase(), s.source]));
-  const medias = [...new Set((Array.isArray(obj.medias) ? obj.medias : [])
-    .map((m) => known.get(String(m).trim().toLowerCase()))
-    .filter(Boolean))];
-  return {
-    value: { nom, synthese, medias: medias.length ? medias : topic.sources.map((s) => s.source) },
-  };
+  // Articles retenus : numéros valides uniquement. Les médias et les titres
+  // sources affichés en découlent, pour ne pas montrer d'article hors sujet.
+  const picked = [...new Set((Array.isArray(obj.articles) ? obj.articles : [])
+    .map((n) => Number(n))
+    .filter((n) => Number.isInteger(n) && n >= 1 && n <= items.length))]
+    .map((n) => items[n - 1]);
+  const minArticles = Math.min(2, items.length);
+  if (picked.length < minArticles) {
+    return { error: `"articles" doit lister les numéros (de 1 à ${items.length}) des articles qui traitent du sujet` };
+  }
+  return { value: { nom, synthese, articles: picked } };
 }
 
 async function summarise(topic, articles) {
@@ -165,10 +168,14 @@ async function summarise(topic, articles) {
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
     const started = Date.now();
     const reply = await chat(messages);
-    const check = validate(reply.content || '', topic);
+    const check = validate(reply.content || '', items);
     const secs = ((Date.now() - started) / 1000).toFixed(1);
     if (check.value) {
       console.log(`  ✓ ${check.value.nom} (${secs} s, ${reply.promptTokens} + ${reply.outputTokens} tokens)`);
+      console.log(`    ${check.value.articles.length}/${items.length} articles retenus`);
+      for (const a of items) {
+        if (!check.value.articles.includes(a)) console.log(`    hors sujet : [${a.source}] ${clean(a.titre, 100)}`);
+      }
       return { ...check.value, articlesSent: items.length };
     }
     lastError = check.error;
@@ -179,6 +186,26 @@ async function summarise(topic, articles) {
     );
   }
   throw new Error(lastError);
+}
+
+// Médias des articles retenus, du plus au moins représenté.
+function mediasOf(articles) {
+  const count = new Map();
+  for (const a of articles) count.set(a.source, (count.get(a.source) || 0) + 1);
+  return [...count].sort((x, y) => y[1] - x[1]).map(([source]) => source);
+}
+
+// Titres sources : le plus récent de chaque média, médias les plus présents d'abord.
+function headlinesOf(articles, max) {
+  const latest = new Map();
+  for (const a of articles) {
+    const cur = latest.get(a.source);
+    if (!cur || new Date(a.date) > new Date(cur.date)) latest.set(a.source, a);
+  }
+  return mediasOf(articles).slice(0, max).map((source) => {
+    const a = latest.get(source);
+    return { titre: a.titre, lien: a.lien, source: a.source, date: a.date };
+  });
 }
 
 function markdownSummary(doc) {
@@ -224,13 +251,15 @@ async function main() {
         rank: topics.length + 1,
         nom: s.nom,
         synthese: s.synthese,
-        medias: s.medias,
+        medias: mediasOf(s.articles),
         label: topic.label,
         keywords: topic.keywords,
         articleCount: topic.articleCount,
         sourceCount: topic.sourceCount,
         sources: topic.sources,
-        headlines: topic.headlines.slice(0, 5),
+        articlesKept: s.articles.length,
+        articlesSent: s.articlesSent,
+        headlines: headlinesOf(s.articles, 5),
         firstSeen: topic.firstSeen,
         lastSeen: topic.lastSeen,
       });
@@ -281,4 +310,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { main, validate, sentences, buildPrompt, articlesOf };
+module.exports = { main, validate, sentences, buildPrompt, articlesOf, headlinesOf };
