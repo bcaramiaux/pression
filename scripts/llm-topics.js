@@ -9,7 +9,10 @@
 // 3. pour chaque sujet, demande au modèle un JSON strict : nom du sujet,
 //    synthèse de 2 à 3 phrases, médias qui en parlent ; la réponse est
 //    vérifiée et redemandée si elle ne convient pas ;
-// 4. enregistre le résultat dans la collection MongoDB `llm_topics` (un
+// 4. pour chaque sujet, un second appel décrit le traitement de chaque média
+//    qui y consacre au moins deux articles (angle, acteurs cités, ce qui est
+//    mis en avant) et la principale différence entre ces médias ;
+// 5. enregistre le résultat dans la collection MongoDB `llm_topics` (un
 //    document par jour) et, si demandé, dans un fichier JSON.
 //
 // Aucun service payant : le modèle tourne sur la machine qui lance le script.
@@ -42,6 +45,12 @@ const MAX_HEADLINES = 30;
 const DESCRIPTION_CHARS = 160;
 const ATTEMPTS = 3;
 
+// Synthèse par média : seulement pour les médias qui ont au moins deux
+// articles sur le sujet (un seul titre ne dit rien d'une ligne éditoriale).
+const MIN_ARTICLES_PER_MEDIA = 2;
+const MAX_ANGLE_MEDIAS = 8;
+const MAX_HEADLINES_PER_MEDIA = 6;
+
 const SCHEMA = {
   type: 'object',
   properties: {
@@ -59,6 +68,37 @@ const SYSTEM = [
   '- "nom" : le nom du sujet, court et précis (3 à 8 mots), sans guillemets ni point final ;',
   '- "synthese" : 2 ou 3 phrases factuelles et neutres qui résument ce que disent les articles sur ce sujet principal, sans rien inventer au-delà des titres ;',
   'Ignore les articles hors sujet dans le nom et la synthèse.',
+].join('\n');
+
+function anglesSchema(medias) {
+  return {
+    type: 'object',
+    properties: {
+      divergence: { type: 'string' },
+      medias: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            media: { type: 'string', enum: medias },
+            angle: { type: 'string' },
+          },
+          required: ['media', 'angle'],
+        },
+      },
+    },
+    required: ['divergence', 'medias'],
+  };
+}
+
+const ANGLES_SYSTEM = [
+  'Tu es un journaliste spécialiste des médias qui compare la façon dont plusieurs médias traitent un même sujet.',
+  'On te donne le résumé du sujet puis, pour chaque média, les titres (et parfois le chapô) de ses articles sur ce sujet.',
+  'Réponds uniquement par un objet JSON avec deux champs :',
+  '- "medias" : une entrée par média listé, avec "media" (son nom exact) et "angle" : 1 ou 2 phrases factuelles qui décrivent l\'angle choisi par ce média, les acteurs ou faits qu\'il met en avant, et le ton de ses titres s\'il est marqué ;',
+  '- "divergence" : une seule phrase qui dit où ces médias se distinguent vraiment (angle, acteurs, cadrage). S\'ils traitent le sujet de la même façon, dis-le simplement.',
+  'Appuie-toi seulement sur les titres et chapôs donnés : n\'invente aucune intention, aucune orientation politique et aucun fait absent des titres.',
+  'Ne recopie pas le résumé général : décris ce qui est propre à chaque média.',
 ].join('\n');
 
 function dayKey(date) {
@@ -93,7 +133,7 @@ function buildPrompt(topic, items) {
   ].join('\n');
 }
 
-async function chat(messages) {
+async function chat(messages, { format = SCHEMA, numPredict = 400 } = {}) {
   const response = await fetch(`${OLLAMA_HOST}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -101,8 +141,8 @@ async function chat(messages) {
       model: MODEL,
       messages,
       stream: false,
-      format: SCHEMA,
-      options: { temperature: 0.2, num_ctx: 6144, num_predict: 400 },
+      format,
+      options: { temperature: 0.2, num_ctx: 6144, num_predict: numPredict },
     }),
   });
   if (!response.ok) throw new Error(`Ollama HTTP ${response.status} : ${await response.text()}`);
@@ -165,6 +205,101 @@ async function summarise(topic, articles) {
   throw new Error(lastError);
 }
 
+// Médias qui ont assez d'articles sur le sujet pour qu'on décrive leur angle,
+// du plus au moins représenté.
+function angleMediasOf(articles) {
+  const bySource = new Map();
+  for (const a of articles) {
+    if (!bySource.has(a.source)) bySource.set(a.source, []);
+    bySource.get(a.source).push(a);
+  }
+  return [...bySource]
+    .filter(([, list]) => list.length >= MIN_ARTICLES_PER_MEDIA)
+    .sort((x, y) => y[1].length - x[1].length || x[0].localeCompare(y[0], 'fr'))
+    .slice(0, MAX_ANGLE_MEDIAS)
+    .map(([media, list]) => ({ media, articles: list }));
+}
+
+function buildAnglesPrompt(synthese, groups) {
+  const lines = [`Résumé du sujet : ${synthese}`, ''];
+  for (const g of groups) {
+    lines.push(`## ${g.media} (${g.articles.length} articles)`);
+    for (const a of g.articles.slice(0, MAX_HEADLINES_PER_MEDIA)) {
+      const desc = clean(a.description, DESCRIPTION_CHARS);
+      lines.push(`- ${clean(a.titre, 200)}${desc ? ` — ${desc}` : ''}`);
+    }
+    lines.push('');
+  }
+  if (groups.length < 2) lines.push('Un seul média ici : renvoie "divergence" vide.');
+  return lines.join('\n').trim();
+}
+
+// Vérifie la réponse sur les médias. Renvoie { value } ou { error }.
+function validateAngles(raw, medias) {
+  let obj;
+  try {
+    obj = JSON.parse(raw);
+  } catch {
+    return { error: 'la réponse n\'est pas du JSON valide' };
+  }
+  if (!obj || typeof obj !== 'object' || !Array.isArray(obj.medias)) {
+    return { error: 'il faut un objet JSON avec un tableau "medias"' };
+  }
+  const byMedia = new Map();
+  for (const entry of obj.medias) {
+    if (!entry || !medias.includes(entry.media) || byMedia.has(entry.media)) continue;
+    byMedia.set(entry.media, clean(entry.angle, 500));
+  }
+  const missing = medias.filter((m) => !byMedia.has(m));
+  if (missing.length) return { error: `il manque une entrée pour : ${missing.join(', ')}` };
+  for (const [media, angle] of byMedia) {
+    if (angle.length < 30) return { error: `l'angle de ${media} est trop court` };
+    const n = sentences(angle).length;
+    if (n > 3) return { error: `l'angle de ${media} doit tenir en 1 ou 2 phrases (reçu : ${n})` };
+  }
+  let divergence = '';
+  if (medias.length >= 2) {
+    divergence = clean(obj.divergence, 400);
+    if (divergence.length < 20) return { error: '"divergence" est vide ou trop courte' };
+    if (sentences(divergence).length > 2) return { error: '"divergence" doit tenir en une phrase' };
+  }
+  return { value: { divergence, angles: medias.map((m) => ({ media: m, angle: byMedia.get(m) })) } };
+}
+
+// Second appel : comment chaque média traite le sujet. Un échec n'écarte pas
+// le sujet : il est simplement affiché sans synthèse par média.
+async function describeMedias(synthese, articles) {
+  const groups = angleMediasOf(articles);
+  if (!groups.length) return { divergence: '', angles: [] };
+  const medias = groups.map((g) => g.media);
+  const messages = [
+    { role: 'system', content: ANGLES_SYSTEM },
+    { role: 'user', content: buildAnglesPrompt(synthese, groups) },
+  ];
+  for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
+    const started = Date.now();
+    const reply = await chat(messages, { format: anglesSchema(medias), numPredict: 250 + 150 * medias.length });
+    const check = validateAngles(reply.content || '', medias);
+    const secs = ((Date.now() - started) / 1000).toFixed(1);
+    if (check.value) {
+      console.log(`    ✓ ${medias.length} média(s) décrit(s) (${secs} s)`);
+      if (check.value.divergence) console.log(`    ↔ ${check.value.divergence}`);
+      const counts = new Map(groups.map((g) => [g.media, g.articles.length]));
+      return {
+        divergence: check.value.divergence,
+        angles: check.value.angles.map((a) => ({ ...a, articleCount: counts.get(a.media) })),
+      };
+    }
+    console.log(`    ✗ médias, essai ${attempt} : ${check.error} (${secs} s)`);
+    messages.push(
+      { role: 'assistant', content: reply.content || '' },
+      { role: 'user', content: `Réponse refusée : ${check.error}. Renvoie uniquement l'objet JSON corrigé.` },
+    );
+  }
+  console.log('    synthèse par média abandonnée pour ce sujet');
+  return null;
+}
+
 // Médias des articles retenus, du plus au moins représenté.
 function mediasOf(articles) {
   const count = new Map();
@@ -190,7 +325,11 @@ function markdownSummary(doc) {
     '',
   ];
   for (const t of doc.topics) {
-    lines.push(`### ${t.nom}`, '', t.synthese, '', `*${t.medias.join(', ')}* · ${t.articleCount} articles · mots-clés : ${t.label}`, '');
+    lines.push(`### ${t.nom}`, '', t.synthese, '');
+    if (t.divergence) lines.push(`**Points de divergence :** ${t.divergence}`, '');
+    for (const a of t.angles || []) lines.push(`- **${a.media}** (${a.articleCount} articles) : ${a.angle}`);
+    if (t.angles && t.angles.length) lines.push('');
+    lines.push(`*${t.medias.join(', ')}* · ${t.articleCount} articles · mots-clés : ${t.label}`, '');
   }
   return lines.join('\n');
 }
@@ -219,6 +358,12 @@ async function main() {
     console.log(`[${i + 1}/${synthesis.topics.length}] ${topic.label} (${topic.articleCount} articles)`);
     try {
       const s = await summarise(topic, data.articles);
+      let byMedia = null;
+      try {
+        byMedia = await describeMedias(s.synthese, s.articles);
+      } catch (e) {
+        console.log(`    synthèse par média impossible : ${e.message}`);
+      }
       topics.push({
         rank: topics.length + 1,
         nom: s.nom,
@@ -231,6 +376,10 @@ async function main() {
         sources: topic.sources,
         articlesKept: s.articles.length,
         articlesSent: s.articlesSent,
+        // Comment chaque média (au moins 2 articles) traite le sujet, et ce qui
+        // les distingue. null si le modèle n'a pas donné de réponse valable.
+        divergence: byMedia ? byMedia.divergence : null,
+        angles: byMedia ? byMedia.angles : null,
         // Tous les articles retenus, affichés par média sous « Qui en parle ».
         articles: s.articles.map((x) => ({ titre: x.titre, lien: x.lien, source: x.source, date: x.date })),
         firstSeen: topic.firstSeen,
@@ -283,4 +432,7 @@ if (require.main === module) {
     });
 }
 
-module.exports = { main, validate, sentences, buildPrompt, articlesOf, headlinesOf };
+module.exports = {
+  main, validate, sentences, buildPrompt, articlesOf, headlinesOf,
+  angleMediasOf, buildAnglesPrompt, validateAngles,
+};
