@@ -63,6 +63,36 @@ function render(summary) {
         return `<li><strong>${escapeHtml(m)}</strong>${items.length ? `<ul class="media-articles">${items.map(link).join('')}</ul>` : ''}</li>`;
       };
       const count = `${plural(medias.length, 'média')} · ${plural(list.length, 'article')}`;
+
+      // Synthèse par média (médias avec au moins deux articles), articles
+      // repliés en dessous. Les autres médias restent dans une liste repliée.
+      const angles = (t.angles || []).filter((a) => a && a.media && a.angle);
+      const described = new Set(angles.map((a) => a.media));
+      const angle = (a) => {
+        const items = byMedia.get(a.media) || [];
+        return `
+          <section class="angle">
+            <h3>${escapeHtml(a.media)}</h3>
+            <p>${escapeHtml(a.angle)}</p>
+            ${items.length ? `<details class="angle-sources">
+              <summary>${plural(items.length, 'article')}</summary>
+              <ul class="media-articles">${items.map(link).join('')}</ul>
+            </details>` : ''}
+          </section>`;
+      };
+      const others = medias.filter((m) => !described.has(m));
+      const othersCount = others.reduce((n, m) => n + (byMedia.get(m) || []).length, 0);
+      const outlets = angles.length
+        ? `${t.divergence ? `<p class="divergence"><strong>Points de divergence</strong> · ${escapeHtml(t.divergence)}</p>` : ''}
+          <div class="angles">${angles.map(angle).join('')}</div>
+          ${others.length ? `<details class="outlets-toggle">
+            <summary><strong>Autres médias</strong> · ${plural(others.length, 'média')} · ${plural(othersCount, 'article')}</summary>
+            <ul class="outlet-links">${others.map(outlet).join('')}</ul>
+          </details>` : ''}`
+        : `<details class="outlets-toggle">
+            <summary><strong>Qui en parle</strong> · ${count}</summary>
+            <ul class="outlet-links">${medias.map(outlet).join('')}</ul>
+          </details>`;
       return `
         <article class="topic">
           <header>
@@ -73,10 +103,7 @@ function render(summary) {
             </div>
           </header>
           <p class="synthesis">${escapeHtml(t.synthese)}</p>
-          <details class="outlets-toggle">
-            <summary><strong>Qui en parle</strong> · ${count}</summary>
-            <ul class="outlet-links">${medias.map(outlet).join('')}</ul>
-          </details>
+          ${outlets}
         </article>`;
     })
     .join('');

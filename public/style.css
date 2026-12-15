@@ -367,3 +367,42 @@ h1 {
 .media-articles a:hover {
   text-decoration: underline;
 }
+
+/* Synthèse par média (page Résumés) */
+.divergence {
+  margin: 10px 0;
+  padding: 8px 12px;
+  background: #eef2f5;
+  border-left: 3px solid #5d7a96;
+  border-radius: 3px;
+  font-size: 0.95em;
+  color: #2c3e50;
+}
+
+.angles {
+  margin: 10px 0 6px;
+}
+
+.angle {
+  padding: 8px 0;
+  border-top: 1px solid #f0f0f0;
+}
+
+.angle h3 {
+  margin: 0 0 2px;
+  font-size: 0.95em;
+  color: #2c3e50;
+}
+
+.angle p {
+  margin: 0;
+  font-size: 0.95em;
+  color: #444;
+}
+
+.angle-sources summary {
+  cursor: pointer;
+  color: #5d7a96;
+  font-size: 0.85em;
+  margin-top: 4px;
+}
